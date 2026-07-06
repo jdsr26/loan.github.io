@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Education Loan Consolidation & Prepayment App</title>
+
+    <!-- We use Chart.js from a CDN to handle the interactive graphs automatically -->
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+
+        /* Basic CSS to make the app look clean, modern, and readable */
+
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; color: #333; margin: 0; padding: 20px; }
+
+        h1 { text-align: center; color: #2c3e50; }
+
+        .container { display: flex; max-width: 1200px; margin: auto; gap: 20px; }
+
+        .sidebar { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); width: 300px; flex-shrink: 0; }
+
+        .main-content { flex-grow: 1; display: flex; flex-direction: column; gap: 20px; }
+
+        .metrics { display: flex; gap: 20px; }
+
+        .metric-card { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); flex: 1; text-align: center; }
+
+        .metric-card h3 { margin: 0 0 10px 0; font-size: 1.1em; color: #7f8c8d; }
+
+        .metric-card .value { font-size: 1.8em; font-weight: bold; color: #27ae60; }
+
+        .chart-container, .table-container { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+
+        label { display: block; margin-top: 15px; font-weight: bold; font-size: 0.9em; }
+
+        input { width: 100%; padding: 8px; margin-top: 5px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+
+        button { margin-top: 20px; width: 100%; padding: 10px; background-color: #2980b9; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 1em; }
+
+        button:hover { background-color: #3498db; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: right; }
+
+        th { background-color: #f2f2f2; text-align: center; }
+
+    </style>
+
+</head>
+
+<body>
+
+
+
+    <h1>🎓 Loan Consolidation & Prepayment Calculator</h1>
+
+
+
+    <div class="container">
+
+        <!-- Sidebar for User Inputs -->
+
+        <div class="sidebar">
+
+            <h3>Current Position</h3>
+
+            <label>Outstanding balance today (₹)</label>
+
+            <input type="number" id="outstanding" value="8119282">
+
+            
+
+            <label>Interest rate (%)</label>
+
+            <input type="number" step="0.1" id="rate" value="11.9">
+
+            
+
+            <label>Combined EMI amount (₹)</label>
+
+            <input type="number" id="emi" value="108874">
+
+
+
+            <h3>Your Prepayment Plan</h3>
+
+            <label>Extra amount every month (₹)</label>
+
+            <input type="number" id="extraMo" value="20000">
+
+
+
+            <label>One-time lump sum (₹)</label>
+
+            <input type="number" id="lumpSum" value="200000">
+
+
+
+            <label>Lump sum month (1 = First EMI month)</label>
+
+            <input type="number" id="lumpMonth" value="1">
+
+
+
+            <!-- Button to trigger the recalculation -->
+
+            <button onclick="calculateApp()">Calculate Savings</button>
+
+        </div>
+
+
+
+        <!-- Main Content Area for Outputs -->
+
+        <div class="main-content">
+
+            
+
+            <!-- Summary Metric Cards -->
+
+            <div class="metrics">
+
+                <div class="metric-card">
+
+                    <h3>Interest Saved</h3>
+
+                    <div class="value" id="val-interest-saved">₹0</div>
+
+                </div>
+
+                <div class="metric-card">
+
+                    <h3>Time Saved</h3>
+
+                    <div class="value" id="val-time-saved">0 Months</div>
+
+                </div>
+
+                <div class="metric-card">
+
+                    <h3>New Payoff Time</h3>
+
+                    <div class="value" id="val-new-payoff">0 Months</div>
+
+                </div>
+
+            </div>
+
+
+
+            <!-- Visualization Canvas -->
+
+            <div class="chart-container">
+
+                <canvas id="loanChart"></canvas>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+
+    <script>
+
+        let loanChartInstance = null; // Variable to store and destroy the chart to prevent overlap
+
+
+
+        // Core calculation engine
+
+        function generateSchedule(outstanding, annualRate, emi, extraMo = 0, lumpSum = 0, lumpMonth = 0) {
+
+            let balance = outstanding;
+
+            let monthlyRate = (annualRate / 100) / 12;
+
+            let totalInterest = 0;
+
+            let month = 1;
+
+            let balances = [];
+
+            
+
+            // Loop until the balance is paid off (capped at 360 months to prevent infinite loops)
+
+            while (balance > 0.01 && month <= 360) {
+
+                let interest = balance * monthlyRate;
+
+                
+
+                // Determine this month's specific extra payments
+
+                let currentExtra = extraMo;
+
+                let currentLump = (month === lumpMonth) ? lumpSum : 0;
+
+                
+
+                let payment = emi + currentExtra + currentLump;
+
+                
+
+                // Prevent overpaying on the very last month
+
+                if (payment > balance + interest) {
+
+                    payment = balance + interest;
+
+                }
+
+                
+
+                let principal = payment - interest;
+
+                balance -= principal;
+
+                totalInterest += interest;
+
+                
+
+                balances.push(Math.max(0, balance));
+
+                month++;
+
+            }
+
+            
+
+            return {
+
+                months: month - 1,
+
+                totalInterest: totalInterest,
+
+                balances: balances
+
+            };
+
+        }
+
+
+
+        // Function that grabs inputs, runs scenarios, and updates the UI
+
+        function calculateApp() {
+
+            // 1. Grab values from the HTML inputs
+
+            const outstanding = parseFloat(document.getElementById('outstanding').value);
+
+            const rate = parseFloat(document.getElementById('rate').value);
+
+            const emi = parseFloat(document.getElementById('emi').value);
+
+            const extraMo = parseFloat(document.getElementById('extraMo').value);
+
+            const lumpSum = parseFloat(document.getElementById('lumpSum').value);
+
+            const lumpMonth = parseInt(document.getElementById('lumpMonth').value);
+
+
+
+            // 2. Generate Base Scenario (No prepayment)
+
+            const base = generateSchedule(outstanding, rate, emi, 0, 0, 0);
+
+            
+
+            // 3. Generate Prepayment Scenario (With user's extra payments)
+
+            const prepay = generateSchedule(outstanding, rate, emi, extraMo, lumpSum, lumpMonth);
+
+
+
+            // 4. Calculate savings
+
+            const interestSaved = base.totalInterest - prepay.totalInterest;
+
+            const monthsSaved = base.months - prepay.months;
+
+
+
+            // 5. Update HTML metric cards
+
+            document.getElementById('val-interest-saved').innerText = '₹' + interestSaved.toLocaleString(undefined, {maximumFractionDigits: 0});
+
+            document.getElementById('val-time-saved').innerText = monthsSaved + ' Months';
+
+            document.getElementById('val-new-payoff').innerText = prepay.months + ' Months';
+
+
+
+            // 6. Generate labels for the X-axis of the chart
+
+            const labels = Array.from({length: base.months}, (_, i) => i + 1);
+
+
+
+            // 7. Render Chart.js
+
+            const ctx = document.getElementById('loanChart').getContext('2d');
+
+            if (loanChartInstance) { loanChartInstance.destroy(); } // Clear old chart
+
+            
+
+            loanChartInstance = new Chart(ctx, {
+
+                type: 'line',
+
+                data: {
+
+                    labels: labels,
+
+                    datasets: [
+
+                        {
+
+                            label: 'Baseline Balance',
+
+                            data: base.balances,
+
+                            borderColor: 'rgba(255, 99, 132, 1)',
+
+                            backgroundColor: 'rgba(255, 99, 132, 0.2)',
+
+                            fill: true,
+
+                            tension: 0.1
+
+                        },
+
+                        {
+
+                            label: 'Prepayment Balance',
+
+                            data: prepay.balances,
+
+                            borderColor: 'rgba(54, 162, 235, 1)',
+
+                            backgroundColor: 'rgba(54, 162, 235, 0.2)',
+
+                            fill: true,
+
+                            tension: 0.1
+
+                        }
+
+                    ]
+
+                },
+
+                options: {
+
+                    responsive: true,
+
+                    plugins: {
+
+                        title: { display: true, text: 'Loan Balance Over Time' }
+
+                    },
+
+                    scales: {
+
+                        y: { title: { display: true, text: 'Balance (₹)' } },
+
+                        x: { title: { display: true, text: 'Months' } }
+
+                    }
+
+                }
+
+            });
+
+        }
+
+
+
+        // Run the calculation once automatically when the page loads
+
+        window.onload = calculateApp;
+
+    </script>
+
+</body>
+
+</html>
